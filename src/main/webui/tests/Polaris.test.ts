@@ -157,11 +157,12 @@ test('create a proposal and see it in TAC management', async ({ page }) => {
         await page.getByRole('option', { name: 'Target' }).click();
         await page.getByRole('tab', { name: 'Timing Windows (optional)' }).click();
         await page.getByLabel('Timing Windows (optional)').getByRole('button', { name: 'Add' }).click();
-        await page.getByRole('textbox', { name: 'start time - YYYY/MM/DD HH:mm' }).click();
+        await page.getByLabel('Start date (UTC)').click();
         await page.getByRole('button', { name: '16 February' }).click();
-        await page.getByText('end', { exact: true }).click();
-        await page.getByRole('textbox', { name: 'end time - YYYY/MM/DD HH:mm' }).click();
+        await page.getByLabel('Start time (UTC)').fill('00:00');
+        await page.getByLabel('End date (UTC)').click();
         await page.getByRole('button', { name: '23 February' }).click();
+        await page.getByLabel('End time (UTC)').fill('00:00');
         await page.getByRole('textbox', { name: 'add optional note' }).click();
         await page.getByRole('textbox', { name: 'add optional note' }).fill('Nothing to say here');
         await page.getByRole('button', { name: 'Save' }).click();

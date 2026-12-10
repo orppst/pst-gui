@@ -21,7 +21,7 @@ import CancelButton from "src/commonButtons/cancel.tsx";
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {ReactElement, SyntheticEvent, useState} from 'react';
-import { TimingWindowGui } from './timingWindowGui.tsx';
+import { TimingWindowGui, timingWindowToApi, timingWindowToGui, utcDateTime } from './timingWindowGui.tsx';
 import {notifyError, notifySuccess} from "../../commonPanel/notifications.tsx";
 import getErrorMessage from "../../errorHandling/getErrorMessage.tsx";
 import {queryKeyProposals} from "../../queryKeyProposals.tsx";
@@ -44,51 +44,6 @@ export interface ObservationFormValues {
     techGoalId: number,
     timingWindows: TimingWindowGui[],
 }
-
-
-/**
- * Convert the TimingWindow type from the database to a type appropriate for
- * the UI.
- * NOTE: This is because the Type TimingWindow in proposalToolSchemas.ts has
- * 'startTime' and 'endTime' as date strings (ISO8601 strings). We need
- * to convert these to type Date before using them with the 'DateTimePicker'
- * element.
- *
- * @param {TimingWindow} input the timing window to convert to a timing window
- * gui.
- * @return {TimingWindowGui} the converted timing window gui object.
- */
-function ConvertToTimingWindowGui(input: TimingWindow) : TimingWindowGui {
-    return ({
-        startTime: input.startTime!,
-        endTime: input.endTime!,
-        note: input.note ?? "",
-        isAvoidConstraint: input.isAvoidConstraint!,
-        key: String(input._id!),
-        id: input._id!
-    })
-}
-
-/**
- * Convert the TimingWindowGui type to a type appropriate to write to the
- * database.
- * Note: API expects the Dates as the number of milliseconds since the posix epoch
- *
- * @param {TimingWindowGui} input the timing window gui to convert to a
- * timing window api.
- * @return {TimingWindowApi} the converted timing window API object.
- */
-function ConvertToTimingWindowApi(input: TimingWindowGui) : TimingWindowApi {
-    return ({
-        "@type": "proposal:TimingWindow",
-        startTime: new Date(input.startTime!).getTime(),
-        endTime: new Date(input.endTime!).getTime(),
-        note: input.note,
-        isAvoidConstraint: input.isAvoidConstraint,
-        _id: input.id
-    })
-}
-
 
 
 /**
@@ -145,7 +100,7 @@ function ObservationEditGroup(props: ObservationProps): ReactElement {
         // constraint i.e., the 'timingWindow' may not be a 'TimingWindow' type.
         initialTimingWindows =
             props.observation?.constraints?.map<TimingWindowGui>(
-                (timingWindow: TimingWindow) => ConvertToTimingWindowGui(timingWindow));
+                (timingWindow: TimingWindow) => timingWindowToGui(timingWindow));
     }
 
     let initialTargetIds : number [] = [];
@@ -182,6 +137,19 @@ function ObservationEditGroup(props: ObservationProps): ReactElement {
                 calibrationUse: (value, values) =>
                     ((values.observationType === "Calibration" && value === undefined) ?
                         'Please select the calibration use' : null),
+                timingWindows: {
+                    startDate: value => utcDateTime(value, "00:00") ? null : "Enter a valid start date",
+                    startTime: value => utcDateTime("2000-01-01", value) ? null : "Enter a valid start time",
+                    endDate: value => utcDateTime(value, "00:00") ? null : "Enter a valid end date",
+                    endTime: (value, values, path) => {
+                        if (!utcDateTime("2000-01-01", value)) return "Enter a valid end time";
+                        const index = Number(path.split(".")[1]);
+                        const window = values.timingWindows[index];
+                        const start = utcDateTime(window.startDate, window.startTime);
+                        const end = utcDateTime(window.endDate, value);
+                        return start && end && start > end ? "End must not be before start" : null;
+                    }
+                }
             },
     });
 
@@ -220,7 +188,7 @@ function ObservationEditGroup(props: ObservationProps): ReactElement {
                         },
                         constraints: values.timingWindows.map(
                             (windowGui) => {
-                                return ConvertToTimingWindowApi(windowGui);
+                                return timingWindowToApi(windowGui);
                             })
                     }
 
@@ -273,7 +241,7 @@ function ObservationEditGroup(props: ObservationProps): ReactElement {
                                 proposalCode: Number(selectedProposalCode),
                                 observationId: props.observation?._id!
                             },
-                            body: ConvertToTimingWindowApi(tw)
+                            body: timingWindowToApi(tw)
                         }, {
                             onSuccess: () => {
                                 queryClient.invalidateQueries({
@@ -294,17 +262,13 @@ function ObservationEditGroup(props: ObservationProps): ReactElement {
                     } else if (form.isDirty(`timingWindows.${index}`)){
                         //existing timing window and modified - update in Observation
 
-                        //the ts-ignore is required due to the mutation expecting a TimingWindow type
-                        //with start and end times as ISO-strings but the API excepting only the
-                        //number of milliseconds since the posix epoch
                         replaceTimingWindow.mutate({
                             pathParams: {
                                 proposalCode: Number(selectedProposalCode),
                                 observationId: props.observation?._id!,
                                 timingWindowId: tw.id
                             },
-                            // @ts-ignore
-                            body: ConvertToTimingWindowApi(tw)
+                            body: timingWindowToApi(tw)
                         }, {
                             onSuccess: () => {
                                 queryClient.invalidateQueries({

@@ -34,6 +34,16 @@ Other client side libraries used
 
 * https://reactrouter.com/ - see https://tkdodo.eu/blog/react-query-meets-react-router
 
+## Timing window tests
+
+The timing window browser tests run against a standalone fixture and do not
+require the API service:
+
+```shell
+npx playwright test -c timing-window.playwright.config.ts
+npx playwright test tests/timingWindow.test.ts --project=chromium
+```
+
 ## Security
 
 follows  https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps-14#name-token-mediating-backend architecture where the refresh token is not exposed to the javascript.

@@ -1,5 +1,5 @@
 import {Accordion, Grid, Group, Space, Switch, Textarea, Text} from "@mantine/core";
-import {DateInput} from "@mantine/dates";
+import {DateInput, TimeInput} from "@mantine/dates";
 import { UseFormReturnType } from '@mantine/form';
 import {randomId} from "@mantine/hooks";
 
@@ -8,7 +8,7 @@ import AddButton from "src/commonButtons/add.tsx";
 import { ObservationFormValues } from './edit.group.tsx';
 import {AccordionRemove} from 'src/commonButtons/accordianControls.tsx';
 import { ReactElement } from 'react';
-import { TimingWindowGui } from './timingWindowGui.tsx';
+import { TimingWindowGui, utcDateTime } from './timingWindowGui.tsx';
 import {
     useObservationResourceRemoveConstraint
 } from "src/generated/proposalToolComponents.ts";
@@ -49,8 +49,10 @@ export default function TimingWindowsForm(
 
     // constant used for populating new timing window guis.
     const EMPTY_TIMING_WINDOW : TimingWindowGui = {
-        startTime: null,
-        endTime: null,
+        startDate: null,
+        startTime: '',
+        endDate: null,
+        endTime: '',
         note: '',
         isAvoidConstraint: false,
         key: randomId(),
@@ -130,6 +132,9 @@ export default function TimingWindowsForm(
     const windowsList = form.getValues().timingWindows.map(
         (tw: TimingWindowGui, index: number) => {
             let labelIndex = index + 1;
+            const today = new Date().toISOString().slice(0, 10);
+            const start = utcDateTime(tw.startDate, tw.startTime);
+            const end = utcDateTime(tw.endDate, tw.endTime);
             return (
                 <Accordion.Item value={labelIndex.toString()} key={tw.key}>
                     <AccordionRemove
@@ -149,28 +154,43 @@ export default function TimingWindowsForm(
                                 base: MAX_COLUMNS_WINDOW_TABLE,
                                 lg: MAX_COLUMNS_RANGE}}>
                                 <DateInput
-                                    valueFormat={"YYYY/MM/DD HH:mm"}
-                                    placeholder={"start time - YYYY/MM/DD HH:mm"}
-                                    minDate={new Date()}
-                                    maxDate={tw.endTime != null ?
-                                        tw.endTime : undefined}
+                                    label="Start date (UTC)"
+                                    valueFormat="YYYY/MM/DD"
+                                    placeholder="YYYY/MM/DD"
+                                    minDate={today}
+                                    maxDate={tw.endDate ?? undefined}
+                                    {...form.getInputProps(
+                                        `timingWindows.${index}.startDate`)}
+                                    required
+                                />
+                                <TimeInput
+                                    label="Start time (UTC)"
+                                    withSeconds
+                                    step={0.001}
                                     {...form.getInputProps(
                                         `timingWindows.${index}.startTime`)}
-                                    rightSection={<Text>start</Text>}
-                                    rightSectionWidth={50}
+                                    required
                                 />
                                 <Space h={"xs"}/>
                                 <DateInput
-                                    valueFormat={"YYYY/MM/DD HH:mm"}
-                                    placeholder={"end time - YYYY/MM/DD HH:mm"}
-                                    minDate={tw.startTime != null?
-                                        new Date() > new Date(tw.startTime) ?
-                                            new Date() : tw.startTime
-                                        : new Date()}
+                                    label="End date (UTC)"
+                                    valueFormat="YYYY/MM/DD"
+                                    placeholder="YYYY/MM/DD"
+                                    minDate={tw.startDate && tw.startDate > today ? tw.startDate : today}
+                                    {...form.getInputProps(
+                                        `timingWindows.${index}.endDate`)}
+                                    required
+                                />
+                                <TimeInput
+                                    label="End time (UTC)"
+                                    withSeconds
+                                    step={0.001}
                                     {...form.getInputProps(
                                         `timingWindows.${index}.endTime`)}
-                                    rightSection={<Text>end</Text>}
-                                    rightSectionWidth={50}
+                                    error={start && end && start > end ?
+                                        "End must not be before start" :
+                                        form.errors[`timingWindows.${index}.endTime`]}
+                                    required
                                 />
                             </Grid.Col>
                             <Grid.Col span={{
