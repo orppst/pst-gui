@@ -25,19 +25,21 @@ import {useProposalToolContext} from "../../generated/proposalToolContext.ts";
 
 type DocumentProps = {
     dbid: number,
-    name: string
+    name: string,
+    onRemoved: () => void
 }
 
 const DocumentsPanel = () => {
     const queryClient = useQueryClient();
     const {selectedProposalCode} = useParams();
     const {fetcherOptions} = useProposalToolContext();
+    const navigate = useNavigate();
 
     const uploadDocument =
         useSupportingDocumentResourceUploadSupportingDocument();
 
 
-    const {data, error, isLoading}
+    const {data, error, isLoading, refetch}
         = useSupportingDocumentResourceGetSupportingDocuments(
         {pathParams: {proposalCode: Number(selectedProposalCode)},},
         {enabled: true}
@@ -87,7 +89,6 @@ const DocumentsPanel = () => {
             }
         }
     };
-  const navigate = useNavigate();
 
   function handleCancel(event: SyntheticEvent) {
       event.preventDefault();
@@ -109,7 +110,8 @@ const DocumentsPanel = () => {
                                 return (<RenderDocumentListItem
                                     key={item.dbid}
                                     dbid={item.dbid}
-                                    name={item.name}/>)
+                                    name={item.name}
+                                    onRemoved={() => void refetch()}/>)
                             else
                                 return (
                                     <Table.Tr key={randomId()}>
@@ -141,11 +143,8 @@ const DocumentsPanel = () => {
 };
 
 function RenderDocumentListItem(props: DocumentProps) {
-    const queryClient = useQueryClient();
     const { selectedProposalCode} = useParams();
-    const [submitting, setSubmitting] = useState(false);
     const [downloadLink, setDownloadLink] = useState("");
-    const [downloadReady, setDownloadReady] = useState(false);
 
     const removeDocument =
         useSupportingDocumentResourceRemoveSupportingDocument();
@@ -156,19 +155,20 @@ function RenderDocumentListItem(props: DocumentProps) {
                 proposalCode: Number(selectedProposalCode),
                 id: props.dbid
             }
-        })
+        }, {enabled: !removeDocument.isPending && !removeDocument.isSuccess})
 
     useEffect(() => {
-        if (downloadDocument.status === 'success') {
-            setDownloadReady(true);
-            setDownloadLink(
-                window.URL.createObjectURL(downloadDocument.data as unknown as Blob)
-            );
+        const file: unknown = downloadDocument.data;
+        if (!(file instanceof Blob)) {
+            setDownloadLink("");
+            return;
         }
-    }, [downloadDocument.status])
+        const url = URL.createObjectURL(file);
+        setDownloadLink(url);
+        return () => URL.revokeObjectURL(url);
+    }, [downloadDocument.data]);
 
     function handleRemove() {
-        setSubmitting(true);
         removeDocument.mutate({
             pathParams: {
                 proposalCode: Number(selectedProposalCode),
@@ -176,12 +176,10 @@ function RenderDocumentListItem(props: DocumentProps) {
             }
         }, {
             onSuccess: () => {
-                setSubmitting(false);
-                queryClient.invalidateQueries().then();
+                props.onRemoved();
                 notifySuccess("Removed", "The supporting document has been removed");
             },
             onError: (error) => {
-                setSubmitting(false);
                 notifyError("Failed to Removed Document", getErrorMessage(error));
             },
         })
@@ -201,7 +199,8 @@ function RenderDocumentListItem(props: DocumentProps) {
             onConfirm: () => handleRemove(),
         });
 
-    if(submitting)
+    if (removeDocument.isSuccess) return null;
+    if (removeDocument.isPending)
         return (
             <Table.Tr key={props.dbid}>
                 <Table.Td>DELETING...</Table.Td>
@@ -210,7 +209,7 @@ function RenderDocumentListItem(props: DocumentProps) {
         return (
                 <Table.Tr key={props.dbid}>
                     <Table.Td>{props.name}</Table.Td>
-                    {downloadReady &&
+                    {downloadLink &&
                         <Table.Td align={"right"}>
                             <DownloadButton
                                 download={props.name}
